@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<!-- saved from url=(0084)file:///C:/Users/AAYSHI/.gemini/antigravity-ide/scratch/medical_dashboard/index.html -->
+<html lang="en"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+    
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cardiac Anomaly Detection Dashboard</title>
+    <meta name="description" content="Real-time Medical Anomaly Detection Dashboard monitoring ECG anomalies.">
+    <link href="./Cardiac Anomaly Detection Dashboard_files/css2" rel="stylesheet">
+    <link rel="stylesheet" href="./Cardiac Anomaly Detection Dashboard_files/style.css">
+</head>
+<body>
+    <div class="dashboard-container">
+        <header>
+            <h1><span class="pulse-dot" style="background-color: var(--accent-red); box-shadow: 0 0 10px var(--accent-red);"></span> Real-time ECG Monitor</h1>
+            <div class="patient-info">
+                <span>Patient ID: <strong>#4921-A</strong></span>
+                <span>Status: <strong class="status-alert" style="color: var(--accent-red);">Anomaly Detected</strong></span>
+            </div>
+        </header>
+
+        <section class="control-panel glass-panel">
+            <div class="control-group">
+                <label for="anomaly-select">Simulated Condition:</label>
+                <select id="anomaly-select">
+                    <option value="normal">Normal Sinus Rhythm</option>
+                    <option value="tachycardia">Sinus Tachycardia</option>
+                    <option value="bradycardia">Sinus Bradycardia</option>
+                    <option value="afib">Atrial Fibrillation (AFib)</option>
+                    <option value="vtach">Ventricular Tachycardia (V-Tach)</option>
+                    <option value="st">ST-Elevation Ischemia</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label for="bpm-slider">Heart Rate (BPM): <span id="slider-bpm-value">37</span></label>
+                <input type="range" id="bpm-slider" min="30" max="250" value="72">
+            </div>
+            <div class="control-group">
+                <div class="toggle-container">
+                    <input type="checkbox" id="auto-cycle-toggle" checked="">
+                    <label for="auto-cycle-toggle" style="margin: 0; font-weight: 400;">Auto-cycle Anomalies</label>
+                </div>
+            </div>
+        </section>
+
+        <main>
+            <section class="monitor-section">
+                <div class="glass-panel ecg-container">
+                    <div class="panel-header">
+                        <h2>Live ECG Feed</h2>
+                        <div class="bpm-display">
+                            <span id="bpm-value" style="color: var(--accent-red); text-shadow: rgba(239, 68, 68, 0.4) 0px 0px 15px;">37</span> <span class="bpm-unit">BPM</span>
+                        </div>
+                    </div>
+                    <canvas id="ecgCanvas" width="873" height="300"></canvas>
+                </div>
+
+                <div class="glass-panel diagnostics-panel">
+                    <h2>AI Diagnostics</h2>
+                    <ul id="anomaly-list"><li class="anomaly-item" id="list-tachycardia" style="border-left-color: var(--accent-blue);"><h4>Sinus Tachycardia</h4><p>HR &gt; 100 bpm.</p></li><li class="anomaly-item active" id="list-bradycardia" style="border-left-color: var(--accent-red);"><h4>Sinus Bradycardia</h4><p>HR &lt; 60 bpm.</p></li><li class="anomaly-item" id="list-afib" style="border-left-color: var(--accent-blue);"><h4>Atrial Fibrillation (AFib)</h4><p>Irregular rhythm, high spectral noise.</p></li><li class="anomaly-item" id="list-vtach" style="border-left-color: var(--accent-blue);"><h4>Ventricular Tachycardia</h4><p>Rapid, high-amplitude ventricular waveforms.</p></li><li class="anomaly-item" id="list-st" style="border-left-color: var(--accent-blue);"><h4>ST-Elevation Ischemia</h4><p>Elevated baseline/ST segment distortion.</p></li></ul>
+                </div>
+            </section>
+
+            <section class="anomalies-reference">
+                <h2>Anomaly Signatures Monitored</h2>
+                <div class="cards-grid">
+                    <div class="anomaly-card" id="card-tachycardia">
+                        <h3>Sinus Tachycardia</h3>
+                        <p>HR &gt; 100 bpm. Abnormally elevated heart rate.</p>
+                    </div>
+                    <div class="anomaly-card highlight" id="card-bradycardia">
+                        <h3>Sinus Bradycardia</h3>
+                        <p>HR &lt; 60 bpm. Abnormally suppressed heart rate.</p>
+                    </div>
+                    <div class="anomaly-card" id="card-afib">
+                        <h3>Atrial Fibrillation (AFib)</h3>
+                        <p>Irregular rhythm with elevated spectral noise.</p>
+                    </div>
+                    <div class="anomaly-card" id="card-vtach">
+                        <h3>Ventricular Tachycardia (V-Tach)</h3>
+                        <p>Rapid, high-amplitude ventricular waveforms.</p>
+                    </div>
+                    <div class="anomaly-card" id="card-st">
+                        <h3>ST-Elevation Ischemia</h3>
+                        <p>Elevated baseline / ST segment distortion.</p>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+    <script src="./Cardiac Anomaly Detection Dashboard_files/app.js"></script>
+
+
+</body></html>
