@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cardiac Anomaly Detection Dashboard</title>
+<meta name="description" content="Real-time Medical Anomaly Detection Dashboard monitoring ECG anomalies.">
+<style>
+  :root {
+    --bg: #0b1220;
+    --panel: rgba(255,255,255,0.05);
+    --border: rgba(255,255,255,0.10);
+    --text: #e5ecf6;
+    --muted: #8b9bb4;
+    --accent-red: #ef4444;
+    --accent-blue: #3b82f6;
+    --accent-green: #22c55e;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+    background: radial-gradient(circle at 20% 0%, #14203a 0%, var(--bg) 55%);
+    color: var(--text);
+    min-height: 100vh;
+  }
+  .dashboard-container { max-width: 1200px; margin: 0 auto; padding: 24px 16px 48px; }
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; }
+  h1 { font-size: 1.5rem; display: flex; align-items: center; gap: 10px; }
+  .pulse-dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; animation: pulse 1.2s infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; transform: scale(1);} 50% { opacity: .4; transform: scale(.8);} }
+  .patient-info { display: flex; gap: 20px; flex-wrap: wrap; color: var(--muted); font-size: .95rem; }
+  .patient-info strong { color: var(--text); }
+  .glass-panel { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 18px; backdrop-filter: blur(8px); }
+  .control-panel { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-end; margin-bottom: 20px; }
+  .control-group { display: flex; flex-direction: column; gap: 8px; min-width: 200px; }
+  .control-group label { font-size: .85rem; color: var(--muted); font-weight: 600; }
+  select, input[type=range] { width: 100%; }
+  select { background: #101a2e; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px; font-size: .95rem; }
+  .toggle-container { display: flex; align-items: center; gap: 8px; }
+  .monitor-section { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; margin-bottom: 28px; }
+  @media (max-width: 860px) { .monitor-section { grid-template-columns: 1fr; } }
+  .panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  h2 { font-size: 1.05rem; font-weight: 600; }
+  .bpm-display { font-size: 2rem; font-weight: 700; }
+  .bpm-unit { font-size: .85rem; color: var(--muted); font-weight: 400; }
+  canvas { width: 100%; height: 300px; display: block; background: #060b16; border-radius: 10px; border: 1px solid var(--border); }
+  #anomaly-list { list-style: none; display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+  .anomaly-item { padding: 10px 12px; border-left: 4px solid var(--accent-blue); background: rgba(255,255,255,.03); border-radius: 8px; opacity: .6; transition: all .25s; }
+  .anomaly-item h4 { font-size: .95rem; margin-bottom: 2px; }
+  .anomaly-item p { font-size: .8rem; color: var(--muted); }
+  .anomaly-item.active { opacity: 1; background: rgba(239,68,68,.12); }
+  .anomalies-reference h2 { margin-bottom: 14px; }
+  .cards-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+  .anomaly-card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px; transition: all .25s; }
+  .anomaly-card h3 { font-size: .95rem; margin-bottom: 6px; }
+  .anomaly-card p { font-size: .82rem; color: var(--muted); line-height: 1.4; }
+  .anomaly-card.highlight { border-color: var(--accent-red); box-shadow: 0 0 18px rgba(239,68,68,.25); }
+  footer { margin-top: 30px; font-size: .75rem; color: var(--muted); text-align: center; }
+</style>
+</head>
+<body>
+<div class="dashboard-container">
+  <header>
+    <h1><span class="pulse-dot" id="pulse-dot"></span> Real-time ECG Monitor</h1>
+    <div class="patient-info">
+      <span>Patient ID: <strong>#4921-A</strong></span>
+      <span>Status: <strong id="status-text">Normal</strong></span>
+    </div>
+  </header>
+
+  <section class="control-panel glass-panel">
+    <div class="control-group">
+      <label for="anomaly-select">Simulated Condition:</label>
+      <select id="anomaly-select">
+        <option value="normal">Normal Sinus Rhythm</option>
+        <option value="tachycardia">Sinus Tachycardia</option>
+        <option value="bradycardia">Sinus Bradycardia</option>
+        <option value="afib">Atrial Fibrillation (AFib)</option>
+        <option value="vtach">Ventricular Tachycardia (V-Tach)</option>
+        <option value="st">ST-Elevation Ischemia</option>
+      </select>
+    </div>
+    <div class="control-group">
+      <label for="bpm-slider">Heart Rate (BPM): <span id="slider-bpm-value">72</span></label>
+      <input type="range" id="bpm-slider" min="30" max="250" value="72">
+    </div>
+    <div class="control-group">
+      <div class="toggle-container">
+        <input type="checkbox" id="auto-cycle-toggle" checked>
+        <label for="auto-cycle-toggle" style="margin:0;font-weight:400;">Auto-cycle Anomalies</label>
+      </div>
+    </div>
+  </section>
+
+  <main>
+    <section class="monitor-section">
+      <div class="glass-panel ecg-container">
+        <div class="panel-header">
+          <h2>Live ECG Feed</h2>
+          <div class="bpm-display"><span id="bpm-value">72</span> <span class="bpm-unit">BPM</span></div>
+        </div>
+        <canvas id="ecgCanvas" width="873" height="300"></canvas>
+      </div>
+
+      <div class="glass-panel diagnostics-panel">
+        <h2>AI Diagnostics</h2>
+        <ul id="anomaly-list"></ul>
+      </div>
+    </section>
+
+    <section class="anomalies-reference">
+      <h2>Anomaly Signatures Monitored</h2>
+      <div class="cards-grid" id="cards-grid"></div>
+    </section>
+  </main>
+  <footer>Simulated, synthetic ECG data for teaching and demonstration only. Not a medical device.</footer>
+</div>
+
+<script>
+(function () {
+  var INFO = {
+    tachycardia: { title: "Sinus Tachycardia", list: "HR > 100 bpm.", card: "HR > 100 bpm. Abnormally elevated heart rate." },
+    bradycardia: { title: "Sinus Bradycardia", list: "HR < 60 bpm.", card: "HR < 60 bpm. Abnormally suppressed heart rate." },
+    afib:        { title: "Atrial Fibrillation (AFib)", list: "Irregular rhythm, high spectral noise.", card: "Irregular rhythm with elevated spectral noise." },
+    vtach:       { title: "Ventricular Tachycardia (V-Tach)", list: "Rapid, high-amplitude ventricular waveforms.", card: "Rapid, high-amplitude ventricular waveforms." },
+    st:          { title: "ST-Elevation Ischemia", list: "Elevated baseline/ST segment distortion.", card: "Elevated baseline / ST segment distortion." }
+  };
+  var ORDER = ["normal", "tachycardia", "bradycardia", "afib", "vtach", "st"];
+  var DEFAULT_BPM = { normal: 72, tachycardia: 130, bradycardia: 40, afib: 110, vtach: 190, st: 78 };
+
+  var list = document.getElementById("anomaly-list");
+  var grid = document.getElementById("cards-grid");
+  Object.keys(INFO).forEach(function (k) {
+    var li = document.createElement("li");
+    li.className = "anomaly-item"; li.id = "list-" + k;
+    li.innerHTML = "<h4>" + INFO[k].title.replace(" (V-Tach)", "") + "</h4><p>" + INFO[k].list + "</p>";
+    list.appendChild(li);
+    var c = document.createElement("div");
+    c.className = "anomaly-card"; c.id = "card-" + k;
+    c.innerHTML = "<h3>" + INFO[k].title + "</h3><p>" + INFO[k].card + "</p>";
+    grid.appendChild(c);
+  });
+
+  var select = document.getElementById("anomaly-select");
+  var slider = document.getElementById("bpm-slider");
+  var sliderVal = document.getElementById("slider-bpm-value");
+  var bpmVal = document.getElementById("bpm-value");
+  var autoToggle = document.getElementById("auto-cycle-toggle");
+  var statusText = document.getElementById("status-text");
+  var dot = document.getElementById("pulse-dot");
+  var canvas = document.getElementById("ecgCanvas");
+  var ctx = canvas.getContext("2d");
+
+  var cond = "normal", bpm = 72;
+  var FS = 125;                 // samples per second
+  var PX_PER_SAMPLE = 2;
+  var buf = [], W = 873, H = 300;
+
+  function resize() {
+    var r = canvas.getBoundingClientRect();
+    var dpr = window.devicePixelRatio || 1;
+    W = Math.max(300, Math.floor(r.width)); H = 300;
+    canvas.width = W * dpr; canvas.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var n = Math.ceil(W / PX_PER_SAMPLE) + 2;
+    while (buf.length < n) buf.unshift(0);
+    while (buf.length > n) buf.shift();
+  }
+  window.addEventListener("resize", resize);
+
+  function g(t, mu, sig, a) { var d = (t - mu) / sig; return a * Math.exp(-0.5 * d * d); }
+  function sg(x) { return 1 / (1 + Math.exp(-x)); }
+
+  function classify() {
+    if (cond === "normal" || cond === "tachycardia" || cond === "bradycardia") {
+      if (bpm > 100) return "tachycardia";
+      if (bpm < 60) return "bradycardia";
+      return "normal";
+    }
+    return cond;
+  }
+
+  // one sample of the synthetic waveform
+  function beatValue(tb, rr, type, tAbs) {
+    var v = 0;
+    if (type === "vtach") {
+      v += g(tb, 0.09, 0.035, 1.0) + g(tb, 0.18, 0.04, -0.7) + g(tb, 0.27, 0.05, 0.15);
+      return v;
+    }
+    var s = Math.min(1.3, Math.max(0.28, rr / 0.83));
+    if (type !== "afib") v += g(tb, 0.10 * s, 0.025 * s, 0.15);                // P
+    v += g(tb, 0.19 * s, 0.010 * s, -0.12);                                      // Q
+    v += g(tb, 0.21 * s, 0.012 * s, 1.0);                                        // R
+    v += g(tb, 0.23 * s, 0.012 * s, -0.25);                                      // S
+    v += g(tb, 0.38 * s, 0.05 * s, 0.25);                                        // T
+    if (type === "st") {
+      v += 0.30 * (sg((tb - 0.24 * s) / (0.012 * s)) - sg((tb - 0.46 * s) / (0.025 * s)));
+      v += 0.06;
+    }
+    if (type === "afib") {
+      v += 0.045 * Math.sin(2 * Math.PI * 7.3 * tAbs) + 0.03 * Math.sin(2 * Math.PI * 11.9 * tAbs + 1.3) + (Math.random() - 0.5) * 0.05;
+    }
+    return v;
+  }
+
+  var tAbs = 0, tb = 0, rr = 0.83;
+  function nextRR(type) {
+    var base = 60 / bpm;
+    if (type === "afib") return base * (0.55 + Math.random() * 0.9);
+    return base;
+  }
+  function step() {
+    var type = classify();
+    tAbs += 1 / FS; tb += 1 / FS;
+    if (tb >= rr) { tb = 0; rr = nextRR(type); }
+    buf.push(beatValue(tb, rr, type, tAbs));
+    buf.shift();
+  }
+
+  function drawGrid() {
+    ctx.fillStyle = "#060b16"; ctx.fillRect(0, 0, W, H);
+    ctx.lineWidth = 1;
+    for (var x = 0; x < W; x += 20) { ctx.strokeStyle = (x % 100 === 0) ? "rgba(34,197,94,.18)" : "rgba(34,197,94,.07)"; ctx.beginPath(); ctx.moveTo(x + .5, 0); ctx.lineTo(x + .5, H); ctx.stroke(); }
+    for (var y = 0; y < H; y += 20) { ctx.strokeStyle = (y % 100 === 0) ? "rgba(34,197,94,.18)" : "rgba(34,197,94,.07)"; ctx.beginPath(); ctx.moveTo(0, y + .5); ctx.lineTo(W, y + .5); ctx.stroke(); }
+  }
+  function drawTrace(color) {
+    var base = H * 0.68, amp = H * 0.5;
+    ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.lineJoin = "round";
+    ctx.shadowColor = color; ctx.shadowBlur = 8;
+    ctx.beginPath();
+    for (var i = 0; i < buf.length; i++) {
+      var x = i * PX_PER_SAMPLE, y = base - buf[i] * amp;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke(); ctx.shadowBlur = 0;
+  }
+
+  function updateUI() {
+    var type = classify();
+    var abnormal = type !== "normal";
+    var color = abnormal ? "#ef4444" : "#22c55e";
+    sliderVal.textContent = bpm; bpmVal.textContent = bpm;
+    bpmVal.style.color = color;
+    bpmVal.style.textShadow = "0 0 15px " + (abnormal ? "rgba(239,68,68,.4)" : "rgba(34,197,94,.4)");
+    statusText.textContent = abnormal ? "Anomaly Detected" : "Normal";
+    statusText.style.color = color;
+    dot.style.backgroundColor = color; dot.style.boxShadow = "0 0 10px " + color;
+    Object.keys(INFO).forEach(function (k) {
+      var on = (k === type);
+      var li = document.getElementById("list-" + k);
+      li.classList.toggle("active", on);
+      li.style.borderLeftColor = on ? "var(--accent-red)" : "var(--accent-blue)";
+      document.getElementById("card-" + k).classList.toggle("highlight", on);
+    });
+    return color;
+  }
+
+  function setCond(c, resetBpm) {
+    cond = c; select.value = c;
+    if (resetBpm) { bpm = DEFAULT_BPM[c]; slider.value = bpm; }
+    rr = nextRR(classify());
+    updateUI();
+  }
+
+  select.addEventListener("change", function () { setCond(select.value, true); });
+  slider.addEventListener("input", function () { bpm = parseInt(slider.value, 10); updateUI(); });
+
+  setInterval(function () {
+    if (!autoToggle.checked) return;
+    var i = ORDER.indexOf(cond);
+    setCond(ORDER[(i + 1) % ORDER.length], true);
+  }, 7000);
+
+  var last = performance.now(), acc = 0, color = "#22c55e";
+  function frame(now) {
+    var dt = Math.min(0.1, (now - last) / 1000); last = now;
+    acc += dt * FS;
+    while (acc >= 1) { step(); acc -= 1; }
+    drawGrid(); drawTrace(color);
+    requestAnimationFrame(frame);
+  }
+
+  resize();
+  setCond("normal", true);
+  color = updateUI();
+  setInterval(function () { color = updateUI(); }, 250);
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
