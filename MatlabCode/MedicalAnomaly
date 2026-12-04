@@ -1,0 +1,167 @@
+/MATLAB Drive/MedicalAnomalyApp.m
+classdef MedicalAnomalyApp < matlab.apps.AppBase
+
+    % Properties corresponding to UI components
+    properties (Access = public)
+        UIFigure          matlab.ui.Figure
+        SignalDropDown    matlab.ui.control.DropDown
+        RunButton         matlab.ui.control.Button
+        SignalAxes        matlab.ui.control.UIAxes
+        ScoreGauge        matlab.ui.control.LinearGauge
+        StatusLabel       matlab.ui.control.Label
+    end
+
+    % Private properties holding model parameters & DSP data
+    properties (Access = private)
+        fs = 360;             % 360 Hz sampling rate
+        duration = 10;        % 10-second window
+        isoModel              % Trained Isolation Forest model
+        meanBaseline          % Scaling mean
+        stdBaseline           % Scaling standard deviation
+        mu                    % Mahalanobis mean vector
+        sigma                 % Mahalanobis covariance matrix
+    end
+
+    methods (Access = private)
+
+        function trainBaselineModel(app)
+            % Train the model on launch using synthetic normal baseline
+            t = (0:1/app.fs:app.duration-1/app.fs)';
+            numBaseline = 40;
+            X_baseline = zeros(numBaseline, 6);
+
+            for i = 1:numBaseline
+                cleanECG = sin(2*pi*1.2*t) + 0.1*randn(size(t));
+                X_baseline(i, :) = app.extractDSPFeatures(cleanECG);
+            end
+
+            app.meanBaseline = mean(X_baseline);
+            app.stdBaseline = std(X_baseline) + 1e-8;
+            X_scaled = (X_baseline - app.meanBaseline) ./ app.stdBaseline;
+
+            % Train Isolation Forest
+            app.isoModel = isolationForest(X_scaled, 'ContaminationFraction', 0.05);
+            app.mu = mean(X_scaled);
+            app.sigma = cov(X_scaled) + eye(size(X_scaled,2))*1e-6;
+        end
+
+        function feats = extractDSPFeatures(app, ecgSignal)
+            % DSP feature extraction pipeline
+            [b, a] = butter(2, [0.5, 45] / (app.fs/2), 'bandpass');
+            filteredSignal = filtfilt(b, a, ecgSignal);
+            
+            [~, locs] = findpeaks(filteredSignal, 'MinPeakHeight', 0.5, 'MinPeakDistance', app.fs*0.4);
+            rrIntervals = diff(locs) / app.fs;
+
+            if length(rrIntervals) < 2
+                meanRR = 0; stdRR = 0; rmssd = 0;
+            else
+                meanRR = mean(rrIntervals);
+                stdRR  = std(rrIntervals);
+                rmssd  = sqrt(mean(diff(rrIntervals).^2));
+            end
+
+            [psd, freqs] = pwelch(filteredSignal, [], [], [], app.fs);
+            lfPower = trapz(freqs(freqs >= 0.04 & freqs <= 0.15), psd(freqs >= 0.04 & freqs <= 0.15));
+            hfPower = trapz(freqs(freqs >= 0.15 & freqs <= 0.4),  psd(freqs >= 0.15 & freqs <= 0.4));
+            lfHfRatio = lfPower / (hfPower + 1e-8);
+
+            feats = [meanRR, stdRR, rmssd, lfHfRatio, max(filteredSignal), std(filteredSignal)];
+        end
+
+        function score = computeAnomalyScore(app, featureVec)
+            % Compute scaled score from vector
+            X_scaled = (featureVec - app.meanBaseline) ./ app.stdBaseline;
+            [~, rawIsoScores] = predict(app.isoModel, X_scaled);
+
+            diffVec = X_scaled - app.mu;
+            mahalDist = sqrt(diffVec * (app.sigma \ diffVec'));
+
+            combinedRaw = (rawIsoScores * 2.0) + (mahalDist * 0.5);
+            score = 100 / (1 + exp(-3 * (combinedRaw - 1.5)));
+            score = min(100, max(0, round(score, 2)));
+        end
+    end
+
+    % Callbacks handling UI events
+    methods (Access = private)
+
+        % Button push callback
+        function RunButtonPushed(app, ~)
+            selectedTest = app.SignalDropDown.Value;
+            t = (0:1/app.fs:app.duration-1/app.fs)';
+
+            % Generate selected signal profile
+            switch selectedTest
+                case 'Normal Patient'
+                    sig = sin(2*pi*1.2*t) + 0.1*randn(size(t));
+                case 'Arrhythmia Patient'
+                    sig = sin(2*pi*2.5*t) + 0.4*sin(2*pi*0.5*t);
+                case 'Sensor Artifact / Fault'
+                    sig = 3.0 + 2.0*randn(size(t));
+            end
+
+            % Plot Signal
+            plot(app.SignalAxes, t, sig, 'Color', [0 0.447 0.741], 'LineWidth', 1.2);
+            grid(app.SignalAxes, 'on');
+            title(app.SignalAxes, ['ECG Signal: ', selectedTest]);
+            xlabel(app.SignalAxes, 'Time (s)'); ylabel(app.SignalAxes, 'Amplitude');
+
+            % Process Features and Score
+            feats = app.extractDSPFeatures(sig);
+            score = app.computeAnomalyScore(feats);
+
+            % Update Gauge & Label
+            app.ScoreGauge.Value = score;
+
+            if score > 70
+                app.StatusLabel.Text = 'Status: CRITICAL ANOMALY';
+                app.StatusLabel.FontColor = [0.85 0.325 0.098];
+            elseif score > 40
+                app.StatusLabel.Text = 'Status: WARNING / ELEVATED';
+                app.StatusLabel.FontColor = [0.929 0.694 0.125];
+            else
+                app.StatusLabel.Text = 'Status: NORMAL';
+                app.StatusLabel.FontColor = [0.466 0.674 0.188];
+            end
+        end
+    end
+
+    % App initialization and construction
+    methods (Access = public)
+
+        function app = MedicalAnomalyApp
+            % Create UIWindow and components
+            app.UIFigure = uifigure('Name', 'Medical Report Anomaly Detector', 'Position', [100 100 700 450]);
+
+            % Create Axes
+            app.SignalAxes = uiaxes(app.UIFigure, 'Position', [50 160 420 250]);
+
+            % Create Dropdown
+            app.SignalDropDown = uidropdown(app.UIFigure, ...
+                'Items', {'Normal Patient', 'Arrhythmia Patient', 'Sensor Artifact / Fault'}, ...
+                'Position', [50 80 180 30]);
+
+            % Create Button
+            app.RunButton = uibutton(app.UIFigure, 'push', ...
+                'Text', 'Analyze Signal', ...
+                'Position', [250 80 120 30], ...
+                'ButtonPushedFcn', createCallbackFcn(app, @RunButtonPushed, true));
+
+            % Create Linear Gauge
+            app.ScoreGauge = uigauge(app.UIFigure, 'linear', ...
+                'Position', [500 120 120 250], ...
+                'Limits', [0 100]);
+            app.ScoreGauge.MajorTicks = [0 20 40 60 80 100];
+
+            % Create Status Label
+            app.StatusLabel = uilabel(app.UIFigure, ...
+                'Position', [500 70 180 30], ...
+                'Text', 'Status: Ready', ...
+                'FontSize', 12, 'FontWeight', 'bold');
+
+            % Train model on startup
+            app.trainBaselineModel();
+        end
+    end
+end
